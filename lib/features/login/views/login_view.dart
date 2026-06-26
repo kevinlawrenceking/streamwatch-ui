@@ -6,6 +6,7 @@ import '../../../themes/app_theme.dart';
 import '../bloc/login_bloc.dart';
 import '../bloc/login_event.dart';
 import '../bloc/login_state.dart';
+import '../../../utils/pending_deep_link.dart';
 
 /// Login screen for StreamWatch.
 ///
@@ -63,7 +64,11 @@ class _LoginBodyState extends State<_LoginBody> {
       body: BlocConsumer<LoginBloc, LoginState>(
         listener: (context, state) {
           if (state is LoginSuccess) {
-            Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
+            // WO-221: return to the deep link the user cold-loaded before being
+            // gated to /login, else Home. consume() nulls the stash ONLY here on
+            // success -- a failed attempt leaves it intact for the retry.
+            final target = PendingDeepLink.consume() ?? '/';
+            Navigator.pushNamedAndRemoveUntil(context, target, (route) => false);
           } else if (state is LoginFailure) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(

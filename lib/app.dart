@@ -6,6 +6,7 @@ import 'data/sources/auth_data_source.dart';
 import 'shared/bloc/auth_session_bloc.dart';
 import 'themes/app_theme.dart';
 import 'utils/config.dart';
+import 'utils/pending_deep_link.dart';
 import 'data/sources/user_data_source.dart';
 import 'features/home/views/home_view.dart';
 import 'features/login/views/login_view.dart';
@@ -65,10 +66,14 @@ class _StreamWatchAppState extends State<StreamWatchApp> {
   }
 
   Future<void> _checkAuth() async {
+    // WO-221: honor the route the browser cold-loaded with (path strategy -> the
+    // path) instead of always forcing Home. When auth gates the request we stash
+    // the deep link and return to it after /login.
+    final incoming = _incomingRoute();
     try {
       if (!Config.instance.authRequired) {
         setState(() {
-          _initialRoute = '/';
+          _initialRoute = incoming;
         });
         return;
       }
@@ -80,7 +85,7 @@ class _StreamWatchAppState extends State<StreamWatchApp> {
         GetIt.instance<AuthSessionBloc>().add(const SessionRestoredEvent());
         _loadUserProfile();
         setState(() {
-          _initialRoute = '/';
+          _initialRoute = incoming;
         });
         return;
       }
@@ -88,21 +93,36 @@ class _StreamWatchAppState extends State<StreamWatchApp> {
       final apiAuthLive = await _probeApiAuth();
       if (!apiAuthLive) {
         setState(() {
-          _initialRoute = '/';
+          _initialRoute = incoming;
         });
         return;
       }
 
-      _authActive = true;
-      setState(() {
-        _initialRoute = '/login';
-      });
+      _gateToLogin(incoming);
     } catch (_) {
-      _authActive = true;
-      setState(() {
-        _initialRoute = '/login';
-      });
+      _gateToLogin(incoming);
     }
+  }
+
+  /// The route the browser cold-loaded with. Under the WO-221 path URL strategy
+  /// this is the real path (+ query); a bare /login or empty is treated as Home
+  /// so we never honor or stash a non-deep target.
+  String _incomingRoute() {
+    final raw = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+    if (raw.isEmpty || raw == '/login') return '/';
+    return raw;
+  }
+
+  /// Gate an unauthenticated cold load to /login, stashing a real deep link so
+  /// login returns to it (WO-221). '/' and '/login' are not stashed.
+  void _gateToLogin(String incoming) {
+    if (incoming != '/' && incoming != '/login') {
+      PendingDeepLink.route = incoming;
+    }
+    _authActive = true;
+    setState(() {
+      _initialRoute = '/login';
+    });
   }
 
   Future<void> _loadUserProfile() async {
@@ -171,6 +191,7 @@ class _StreamWatchAppState extends State<StreamWatchApp> {
           theme: AppTheme.dark,
           initialRoute: _initialRoute,
           onGenerateRoute: _onGenerateRoute,
+          onGenerateInitialRoutes: _onGenerateInitialRoutes,
           builder: Config.instance.devAssumeAdmin
               ? (context, child) => Column(
                     children: [
@@ -219,7 +240,46 @@ class _StreamWatchAppState extends State<StreamWatchApp> {
     );
   }
 
+  /// WO-221: build the initial navigation stack for a cold load. The framework
+  /// default splits a multi-segment initialRoute (e.g. /episodes/detail/{id}) into
+  /// prefix routes and calls onGenerateRoute('/episodes') etc. with null arguments
+  /// -- which the existing arguments-as-String cases would throw on. We generate a
+  /// SINGLE route for the full path instead. For the episode-detail deep link we
+  /// seed Home beneath it so the back button returns into the app rather than
+  /// dead-ending (a cold link has no history). '/' and '/login' get one clean entry.
+  List<Route<dynamic>> _onGenerateInitialRoutes(String initialRouteName) {
+    final route = _onGenerateRoute(RouteSettings(name: initialRouteName));
+    if (route == null) return <Route<dynamic>>[];
+    final segs = Uri.parse(initialRouteName).pathSegments;
+    final isEpisodeDeepLink = segs.length == 3 &&
+        segs[0] == 'episodes' &&
+        segs[1] == 'detail' &&
+        segs[2].isNotEmpty;
+    if (isEpisodeDeepLink) {
+      final home = _onGenerateRoute(const RouteSettings(name: '/'));
+      if (home != null) return <Route<dynamic>>[home, route];
+    }
+    return <Route<dynamic>>[route];
+  }
+
   Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
+    // WO-221: cold-load deep link /episodes/detail/{id} -- on a cold URL load the
+    // id arrives as a PATH segment (settings.arguments is null), so parse it from
+    // the path and mount the detail view. The 2-segment warm path
+    // (/episodes/detail + arguments, in-app nav) still flows through the switch
+    // below untouched. A missing/empty id falls through to default (Home), never a
+    // thrown cast.
+    final uri = Uri.parse(settings.name ?? '/');
+    final segs = uri.pathSegments;
+    if (segs.length == 3 &&
+        segs[0] == 'episodes' &&
+        segs[1] == 'detail' &&
+        segs[2].isNotEmpty) {
+      return _shellRoute(
+          settings, '/podcasts', EpisodeDetailView(episodeId: segs[2]),
+          showBackButton: true);
+    }
+
     switch (settings.name) {
       case '/':
         return _shellRoute(settings, '/', const HomeView());

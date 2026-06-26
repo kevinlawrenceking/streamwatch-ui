@@ -9,6 +9,10 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # WO-221: path URL strategy for cold-load deep links (usePathUrlStrategy)
+  flutter_web_plugins:
+    sdk: flutter
+
   # Shared TMZ UI components
   tmz_ui:
     path: ../../../global/flutter/tmz_ui

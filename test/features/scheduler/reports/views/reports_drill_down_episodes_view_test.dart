@@ -39,7 +39,7 @@ PodcastEpisodeModel _ep(String id) => PodcastEpisodeModel(
       podcastId: 'p',
       title: 'Episode $id',
       createdAt: DateTime(2026, 4, 20),
-      transcriptStatus: 'ready',
+      transcriptStatus: 'completed',
       processingStatus: 'transcribed',
     );
 

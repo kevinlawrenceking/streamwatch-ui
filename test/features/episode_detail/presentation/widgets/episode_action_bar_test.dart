@@ -54,10 +54,11 @@ void main() {
   });
 
   group('Mark Reviewed visibility (E6 derived, reportKey-free)', () {
-    testWidgets('shown when reviewedAt null + transcriptStatus ready',
+    // WO-226: done-value reconciled 'ready' -> 'completed'.
+    testWidgets('shown when reviewedAt null + transcriptStatus completed',
         (tester) async {
       await tester.pumpWidget(
-          _harness(_ep(transcriptStatus: 'ready', reviewedAt: null)));
+          _harness(_ep(transcriptStatus: 'completed', reviewedAt: null)));
       expect(find.byKey(_markReviewedKey), findsOneWidget);
     });
 
@@ -72,13 +73,14 @@ void main() {
     });
 
     testWidgets('hidden when already reviewed', (tester) async {
-      await tester.pumpWidget(_harness(
-          _ep(transcriptStatus: 'ready', reviewedAt: DateTime(2026, 4, 24))));
+      await tester.pumpWidget(_harness(_ep(
+          transcriptStatus: 'completed', reviewedAt: DateTime(2026, 4, 24))));
       expect(find.byKey(_markReviewedKey), findsNothing);
     });
 
-    testWidgets('hidden when transcriptStatus completed', (tester) async {
-      await tester.pumpWidget(_harness(_ep(transcriptStatus: 'completed')));
+    testWidgets('hidden when transcriptStatus ready (legacy, no longer done)',
+        (tester) async {
+      await tester.pumpWidget(_harness(_ep(transcriptStatus: 'ready')));
       expect(find.byKey(_markReviewedKey), findsNothing);
     });
   });
@@ -138,7 +140,7 @@ void main() {
     testWidgets('all visible buttons are disabled while mutating',
         (tester) async {
       await tester.pumpWidget(_harness(
-          _ep(transcriptStatus: 'ready', processingStatus: 'detected'),
+          _ep(transcriptStatus: 'completed', processingStatus: 'detected'),
           isMutating: true));
       final markBtn =
           tester.widget<OutlinedButton>(find.byKey(_markReviewedKey));
@@ -162,7 +164,7 @@ void main() {
       final bloc = MockEpisodeDetailBloc();
       when(() => bloc.state).thenReturn(EpisodeDetailLoaded(episode: _ep()));
       await tester
-          .pumpWidget(_harness(_ep(transcriptStatus: 'ready'), bloc: bloc));
+          .pumpWidget(_harness(_ep(transcriptStatus: 'completed'), bloc: bloc));
       await tester.tap(find.byKey(_markReviewedKey));
       verify(() => bloc.add(const MarkReviewedEvent('e1'))).called(1);
     });

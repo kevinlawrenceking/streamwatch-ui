@@ -26,8 +26,10 @@ Widget _host(Widget card) => MaterialApp(
       home: Scaffold(body: card),
     );
 
-Finder _markReviewedButton() => find.widgetWithText(OutlinedButton, 'Mark Reviewed');
-Finder _requestClipButton() => find.widgetWithText(OutlinedButton, 'Request Clip');
+Finder _markReviewedButton() =>
+    find.widgetWithText(OutlinedButton, 'Mark Reviewed');
+Finder _requestClipButton() =>
+    find.widgetWithText(OutlinedButton, 'Request Clip');
 
 void main() {
   group('ReportedEpisodeCard E6 visibility matrix', () {
@@ -43,7 +45,7 @@ void main() {
 
     testWidgets('pending-clip-request: both actions hidden', (tester) async {
       await tester.pumpWidget(_host(ReportedEpisodeCard(
-        episode: ep(ts: 'ready', ps: 'clip_requested'),
+        episode: ep(ts: 'completed', ps: 'clip_requested'),
         reportKey: 'pending-clip-request',
         accentColor: AppColors.info,
       )));
@@ -54,7 +56,7 @@ void main() {
     testWidgets('pending-review: Mark Reviewed shown, Request Clip hidden',
         (tester) async {
       await tester.pumpWidget(_host(ReportedEpisodeCard(
-        episode: ep(ts: 'ready', ps: 'transcribed', reviewedAt: null),
+        episode: ep(ts: 'completed', ps: 'transcribed', reviewedAt: null),
         reportKey: 'pending-review',
         accentColor: AppColors.info,
       )));
@@ -65,7 +67,7 @@ void main() {
     testWidgets('recent + ready + unreviewed + pre-clip: both actions shown',
         (tester) async {
       await tester.pumpWidget(_host(ReportedEpisodeCard(
-        episode: ep(ts: 'ready', ps: 'transcribed', reviewedAt: null),
+        episode: ep(ts: 'completed', ps: 'transcribed', reviewedAt: null),
         reportKey: 'recent',
         accentColor: AppColors.info,
       )));
@@ -73,11 +75,12 @@ void main() {
       expect(_requestClipButton(), findsOneWidget);
     });
 
-    testWidgets('recent + already reviewed: Mark hidden, Request still shown if eligible',
+    testWidgets(
+        'recent + already reviewed: Mark hidden, Request still shown if eligible',
         (tester) async {
       await tester.pumpWidget(_host(ReportedEpisodeCard(
         episode: ep(
-            ts: 'ready', ps: 'reviewed', reviewedAt: DateTime(2026, 4, 21)),
+            ts: 'completed', ps: 'reviewed', reviewedAt: DateTime(2026, 4, 21)),
         reportKey: 'recent',
         accentColor: AppColors.info,
       )));
@@ -100,7 +103,7 @@ void main() {
     testWidgets('headline-ready mirrors recent visibility rules',
         (tester) async {
       await tester.pumpWidget(_host(ReportedEpisodeCard(
-        episode: ep(ts: 'ready', ps: 'transcribed', reviewedAt: null),
+        episode: ep(ts: 'completed', ps: 'transcribed', reviewedAt: null),
         reportKey: 'headline-ready',
         accentColor: AppColors.info,
       )));
@@ -111,7 +114,7 @@ void main() {
     testWidgets('in-flight disables both buttons and shows spinner',
         (tester) async {
       await tester.pumpWidget(_host(ReportedEpisodeCard(
-        episode: ep(ts: 'ready', ps: 'transcribed'),
+        episode: ep(ts: 'completed', ps: 'transcribed'),
         reportKey: 'recent',
         accentColor: AppColors.info,
         inFlight: true,

@@ -15,7 +15,8 @@ const Set<String> _preClipRequestedStatuses = <String>{
 /// Per WO-077 Plan Lock #1 -- equivalent to the §28 `recent` row, evaluated
 /// outside any drill-down report context (no reportKey arg).
 bool canMarkReviewed(PodcastEpisodeModel episode) {
-  return episode.reviewedAt == null && episode.transcriptStatus == 'ready';
+  // WO-226 (LSW-TRANSCRIPT-STATUS-PENDING-001): done-value reconciled 'ready' -> 'completed'.
+  return episode.reviewedAt == null && episode.transcriptStatus == 'completed';
 }
 
 /// Should the "Request Clip" button render in the EpisodeDetailView action

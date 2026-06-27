@@ -20,31 +20,32 @@ PodcastEpisodeModel _ep({
 
 void main() {
   group('canMarkReviewed (reportKey-free)', () {
-    test('shown when reviewedAt null + transcriptStatus ready', () {
+    // WO-226: done-value reconciled 'ready' -> 'completed'.
+    test('shown when reviewedAt null + transcriptStatus completed', () {
       expect(
-        canMarkReviewed(_ep(transcriptStatus: 'ready')),
+        canMarkReviewed(_ep(transcriptStatus: 'completed')),
         isTrue,
       );
     });
 
     test('hidden when already reviewed', () {
       expect(
-        canMarkReviewed(
-            _ep(transcriptStatus: 'ready', reviewedAt: DateTime(2026, 4, 24))),
+        canMarkReviewed(_ep(
+            transcriptStatus: 'completed', reviewedAt: DateTime(2026, 4, 24))),
         isFalse,
       );
     });
 
-    test('hidden when transcriptStatus not ready', () {
+    test('hidden when transcriptStatus not completed (incl. legacy ready)', () {
       expect(canMarkReviewed(_ep(transcriptStatus: 'pending')), isFalse);
-      expect(canMarkReviewed(_ep(transcriptStatus: 'completed')), isFalse);
+      expect(canMarkReviewed(_ep(transcriptStatus: 'ready')), isFalse);
       expect(canMarkReviewed(_ep(transcriptStatus: null)), isFalse);
     });
 
-    test('hidden when transcriptStatus ready but reviewedAt set', () {
+    test('hidden when transcriptStatus completed but reviewedAt set', () {
       expect(
-        canMarkReviewed(
-            _ep(transcriptStatus: 'ready', reviewedAt: DateTime(2026, 4, 25))),
+        canMarkReviewed(_ep(
+            transcriptStatus: 'completed', reviewedAt: DateTime(2026, 4, 25))),
         isFalse,
       );
     });
@@ -80,7 +81,7 @@ void main() {
       expect(canEditMetadata(_ep()), isTrue);
       expect(
         canEditMetadata(_ep(
-            transcriptStatus: 'ready',
+            transcriptStatus: 'completed',
             reviewedAt: DateTime(2026, 4, 25),
             processingStatus: 'completed')),
         isTrue,

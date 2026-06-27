@@ -16,7 +16,7 @@ class MockReportsDataSource extends Mock implements IReportsDataSource {}
 class MockReportsDashboardBloc extends Mock implements ReportsDashboardBloc {}
 
 PodcastEpisodeModel _ep(String id,
-        {String? ts = 'ready', DateTime? reviewedAt}) =>
+        {String? ts = 'completed', DateTime? reviewedAt}) =>
     PodcastEpisodeModel(
       id: id,
       podcastId: 'p',
@@ -49,8 +49,7 @@ void main() {
       'page 1 happy: Loading -> Loaded',
       build: () {
         when(() => ds.pendingReviewEpisodes(
-                page: any(named: 'page'),
-                pageSize: any(named: 'pageSize')))
+                page: any(named: 'page'), pageSize: any(named: 'pageSize')))
             .thenAnswer((_) async => Right(PaginatedResponse(
                   items: [_ep('a'), _ep('b')],
                   total: 2,
@@ -92,8 +91,8 @@ void main() {
         currentPage: 1,
         inFlightEpisodeIds: const {'a'},
       ),
-      act: (b) => b.add(
-          const FetchReportedEpisodesEvent(reportKey: 'recent', page: 2)),
+      act: (b) =>
+          b.add(const FetchReportedEpisodesEvent(reportKey: 'recent', page: 2)),
       expect: () => [
         isA<ReportedEpisodesLoaded>()
             .having((s) => s.episodes.length, 'episodes', 3)
@@ -121,15 +120,13 @@ void main() {
       act: (b) => b.add(const MarkReviewedRequestedEvent('a')),
       expect: () => [
         isA<ReportedEpisodesLoaded>()
-            .having((s) => s.inFlightEpisodeIds, 'in-flight add',
-                equals({'a'}))
-            .having((s) => s.episodes.length, 'episodes unchanged in flight',
-                2),
+            .having((s) => s.inFlightEpisodeIds, 'in-flight add', equals({'a'}))
+            .having(
+                (s) => s.episodes.length, 'episodes unchanged in flight', 2),
         isA<ReportedEpisodesLoaded>()
             .having((s) => s.episodes.length, 'episode removed', 1)
             .having((s) => s.episodes.first.id, 'remaining id', 'b')
-            .having((s) => s.inFlightEpisodeIds, 'in-flight cleared',
-                isEmpty)
+            .having((s) => s.inFlightEpisodeIds, 'in-flight cleared', isEmpty)
             .having((s) => s.lastActionError, 'no error', isNull),
       ],
       verify: (_) {
@@ -152,13 +149,11 @@ void main() {
       ),
       act: (b) => b.add(const MarkReviewedRequestedEvent('a')),
       expect: () => [
-        isA<ReportedEpisodesLoaded>()
-            .having((s) => s.inFlightEpisodeIds, 'marked in-flight',
-                equals({'a'})),
+        isA<ReportedEpisodesLoaded>().having(
+            (s) => s.inFlightEpisodeIds, 'marked in-flight', equals({'a'})),
         isA<ReportedEpisodesLoaded>()
             .having((s) => s.episodes.length, 'episode retained', 2)
-            .having((s) => s.inFlightEpisodeIds, 'in-flight cleared',
-                isEmpty)
+            .having((s) => s.inFlightEpisodeIds, 'in-flight cleared', isEmpty)
             .having((s) => s.lastActionError, 'error surfaced', 'conflict'),
       ],
       verify: (_) {

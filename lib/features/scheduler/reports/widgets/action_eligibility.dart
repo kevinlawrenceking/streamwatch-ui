@@ -22,10 +22,11 @@ const Set<String> _preClipRequestedStatuses = <String>{
 ///   - pending-review: shown (by report semantics every row qualifies, but
 ///     the field-level gate is preserved defensively)
 ///   - recent, headline-ready: shown iff
-///     reviewed_at IS NULL AND transcript_status = 'ready'
+///     reviewed_at IS NULL AND transcript_status = 'completed'
+// WO-226 (LSW-TRANSCRIPT-STATUS-PENDING-001): done-value reconciled 'ready' -> 'completed'.
 bool canMarkReviewed(String reportKey, PodcastEpisodeModel episode) {
   if (_reportsWithNoActions.contains(reportKey)) return false;
-  return episode.reviewedAt == null && episode.transcriptStatus == 'ready';
+  return episode.reviewedAt == null && episode.transcriptStatus == 'completed';
 }
 
 /// Should the "Request Clip" button render for this episode in this report?

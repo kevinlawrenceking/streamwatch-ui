@@ -24,7 +24,7 @@ void main() {
       expect(
         canMarkReviewed(
           'transcript-pending',
-          ep(transcript: 'ready', reviewedAt: null),
+          ep(transcript: 'completed', reviewedAt: null),
         ),
         isFalse,
       );
@@ -34,7 +34,7 @@ void main() {
       expect(
         canMarkReviewed(
           'pending-clip-request',
-          ep(transcript: 'ready', reviewedAt: null),
+          ep(transcript: 'completed', reviewedAt: null),
         ),
         isFalse,
       );
@@ -45,7 +45,7 @@ void main() {
       expect(
         canMarkReviewed(
           'pending-review',
-          ep(transcript: 'ready', reviewedAt: null),
+          ep(transcript: 'completed', reviewedAt: null),
         ),
         isTrue,
       );
@@ -55,18 +55,17 @@ void main() {
       expect(
         canMarkReviewed(
           'pending-review',
-          ep(transcript: 'ready', reviewedAt: DateTime(2026, 4, 21)),
+          ep(transcript: 'completed', reviewedAt: DateTime(2026, 4, 21)),
         ),
         isFalse,
       );
     });
 
-    test('shown conditionally in recent + transcript=ready + not reviewed',
-        () {
+    test('shown conditionally in recent + transcript=ready + not reviewed', () {
       expect(
         canMarkReviewed(
           'recent',
-          ep(transcript: 'ready', reviewedAt: null),
+          ep(transcript: 'completed', reviewedAt: null),
         ),
         isTrue,
       );
@@ -86,7 +85,7 @@ void main() {
       expect(
         canMarkReviewed(
           'recent',
-          ep(transcript: 'ready', reviewedAt: DateTime(2026, 4, 21)),
+          ep(transcript: 'completed', reviewedAt: DateTime(2026, 4, 21)),
         ),
         isFalse,
       );
@@ -96,14 +95,14 @@ void main() {
       expect(
         canMarkReviewed(
           'headline-ready',
-          ep(transcript: 'ready', reviewedAt: null),
+          ep(transcript: 'completed', reviewedAt: null),
         ),
         isTrue,
       );
       expect(
         canMarkReviewed(
           'headline-ready',
-          ep(transcript: 'ready', reviewedAt: DateTime(2026, 4, 21)),
+          ep(transcript: 'completed', reviewedAt: DateTime(2026, 4, 21)),
         ),
         isFalse,
       );
@@ -114,8 +113,7 @@ void main() {
     test('hidden for transcript-pending and pending-clip-request', () {
       expect(canRequestClip('transcript-pending', ep(processing: 'detected')),
           isFalse);
-      expect(
-          canRequestClip('pending-clip-request', ep(processing: 'detected')),
+      expect(canRequestClip('pending-clip-request', ep(processing: 'detected')),
           isFalse);
     });
 
@@ -146,8 +144,7 @@ void main() {
     test('hidden in recent/headline-ready once clip_requested or completed',
         () {
       for (final slug in ['recent', 'headline-ready']) {
-        expect(canRequestClip(slug, ep(processing: 'clip_requested')),
-            isFalse);
+        expect(canRequestClip(slug, ep(processing: 'clip_requested')), isFalse);
         expect(canRequestClip(slug, ep(processing: 'completed')), isFalse);
       }
     });

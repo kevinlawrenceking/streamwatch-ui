@@ -34,7 +34,8 @@ class HeadlineBoardCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header row: rank badge + heat pill + needs-verification pill.
+            // Header: rank badge (band-colored) + headline. Mockup/email parity order:
+            // headline -> meta line (approx-start) -> pill row -> quote.
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -44,42 +45,40 @@ class HeadlineBoardCard extends StatelessWidget {
                   child: Text(
                     candidate.headline,
                     style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                      color: AppColors.textMax,
-                      fontWeight: FontWeight.w700,
-                    ),
+                          color: AppColors.textMax,
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                _heatPill(context, bandColor),
-                if (candidate.needsVerification) ...[
-                  const SizedBox(width: 6),
-                  _needsVerificationChip(context),
-                ],
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
 
-            // Signal pills (one per entry; none when empty).
-            if (candidate.scoreSignalsDisplay.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: candidate.scoreSignalsDisplay
-                    .map((s) => _signalPill(context, s))
-                    .toList(),
-              ),
-              const SizedBox(height: 8),
-            ],
-
-            // Timecode line -- ALWAYS rendered.
+            // Meta line (approx-start) -- ALWAYS rendered, directly under the headline.
             Text(
               candidate.approxStartTime != null
                   ? 'Approx start ${candidate.approxStartTime}'
                   : 'Approx start unavailable',
               style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                color: AppColors.textDim,
-                fontSize: 11,
-              ),
+                    color: AppColors.textDim,
+                    fontSize: 11,
+                  ),
+            ),
+            const SizedBox(height: 8),
+
+            // Pill row: heat band pill + signal pills + needs-verification (one row).
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _heatPill(context, bandColor),
+                ...candidate.scoreSignalsDisplay.map(
+                  (s) => _signalPill(context, s),
+                ),
+                if (candidate.needsVerification)
+                  _needsVerificationChip(context),
+              ],
             ),
 
             // Fact statement (secondary).
@@ -112,9 +111,9 @@ class HeadlineBoardCard extends StatelessWidget {
                 child: Text(
                   '"$quote"',
                   style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                    color: AppColors.textDim,
-                    fontStyle: FontStyle.italic,
-                  ),
+                        color: AppColors.textDim,
+                        fontStyle: FontStyle.italic,
+                      ),
                 ),
               ),
             ],
@@ -165,10 +164,10 @@ class HeadlineBoardCard extends StatelessWidget {
       child: Text(
         '${candidate.rank}',
         style: Theme.of(context).textTheme.bodySmall!.copyWith(
-          color: AppColors.textMax,
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
-        ),
+              color: AppColors.textMax,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
       ),
     );
   }
@@ -183,10 +182,10 @@ class HeadlineBoardCard extends StatelessWidget {
       child: Text(
         _bandLabel(candidate.heatBand),
         style: Theme.of(context).textTheme.bodySmall!.copyWith(
-          color: AppColors.textMax,
-          fontWeight: FontWeight.w700,
-          fontSize: 10,
-        ),
+              color: AppColors.textMax,
+              fontWeight: FontWeight.w700,
+              fontSize: 10,
+            ),
       ),
     );
   }
@@ -201,10 +200,10 @@ class HeadlineBoardCard extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.bodySmall!.copyWith(
-          color: AppColors.textPrimary,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-        ),
+              color: AppColors.textPrimary,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
       ),
     );
   }
@@ -221,10 +220,10 @@ class HeadlineBoardCard extends StatelessWidget {
       child: Text(
         'Needs Verification',
         style: Theme.of(context).textTheme.bodySmall!.copyWith(
-          color: AppColors.warning,
-          fontWeight: FontWeight.w700,
-          fontSize: 10,
-        ),
+              color: AppColors.warning,
+              fontWeight: FontWeight.w700,
+              fontSize: 10,
+            ),
       ),
     );
   }

@@ -8,10 +8,11 @@ import '../bloc/episode_detail_bloc.dart';
 import '../bloc/episode_headlines_bloc.dart';
 import '../bloc/episode_notifications_bloc.dart';
 import '../bloc/episode_transcripts_bloc.dart';
+import '../bloc/headline_board_bloc.dart';
 import '../widgets/create_notification_dialog.dart';
 import '../widgets/create_transcript_dialog.dart';
 import '../widgets/episode_action_bar.dart';
-import '../widgets/headline_candidate_card.dart';
+import '../widgets/headline_board_card.dart';
 import '../widgets/notification_card.dart';
 import '../widgets/transcript_card.dart';
 
@@ -42,6 +43,10 @@ class EpisodeDetailView extends StatelessWidget {
         BlocProvider<EpisodeHeadlinesBloc>(
           create: (_) => GetIt.instance<EpisodeHeadlinesBloc>()
             ..add(LoadHeadlinesEvent(episodeId)),
+        ),
+        BlocProvider<HeadlineBoardBloc>(
+          create: (_) => GetIt.instance<HeadlineBoardBloc>()
+            ..add(LoadHeadlineBoardEvent(episodeId)),
         ),
         BlocProvider<EpisodeNotificationsBloc>(
           create: (_) => GetIt.instance<EpisodeNotificationsBloc>()
@@ -359,40 +364,24 @@ class _HeadlinesTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocListener(
-      listeners: [
-        BlocListener<EpisodeDetailBloc, EpisodeDetailState>(
-          listenWhen: (prev, curr) =>
-              prev is EpisodeDetailLoaded &&
-              curr is EpisodeDetailLoaded &&
-              prev.episode != curr.episode,
-          listener: (context, _) => context
-              .read<EpisodeHeadlinesBloc>()
-              .add(LoadHeadlinesEvent(episodeId)),
-        ),
-        BlocListener<EpisodeHeadlinesBloc, EpisodeHeadlinesState>(
-          listenWhen: (prev, curr) =>
-              curr is EpisodeHeadlinesLoaded && curr.lastActionError != null,
-          listener: (context, state) {
-            if (state is EpisodeHeadlinesLoaded &&
-                state.lastActionError != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(state.lastActionError!)),
-              );
-              context
-                  .read<EpisodeHeadlinesBloc>()
-                  .add(const EpisodeHeadlinesErrorAcknowledged());
-            }
-          },
-        ),
-      ],
-      child: BlocBuilder<EpisodeHeadlinesBloc, EpisodeHeadlinesState>(
+    // WO-234 (LSW-HEADLINE-ALERT-RENDER-001): the Headlines tab consumes the
+    // normalized headline board (GET /headline-board) -- the SAME array the email
+    // builder renders (parity anchor). Display-only review surface: no
+    // generate/approve/delete here. Candidates arrive server-ranked (Section C).
+    return BlocListener<EpisodeDetailBloc, EpisodeDetailState>(
+      listenWhen: (prev, curr) =>
+          prev is EpisodeDetailLoaded &&
+          curr is EpisodeDetailLoaded &&
+          prev.episode != curr.episode,
+      listener: (context, _) => context
+          .read<HeadlineBoardBloc>()
+          .add(LoadHeadlineBoardEvent(episodeId)),
+      child: BlocBuilder<HeadlineBoardBloc, HeadlineBoardState>(
         builder: (context, state) {
-          if (state is EpisodeHeadlinesInitial ||
-              state is EpisodeHeadlinesLoading) {
+          if (state is HeadlineBoardInitial || state is HeadlineBoardLoading) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (state is EpisodeHeadlinesError) {
+          if (state is HeadlineBoardError) {
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -404,76 +393,26 @@ class _HeadlinesTab extends StatelessWidget {
                   const SizedBox(height: 12),
                   ElevatedButton(
                     onPressed: () => context
-                        .read<EpisodeHeadlinesBloc>()
-                        .add(LoadHeadlinesEvent(episodeId)),
+                        .read<HeadlineBoardBloc>()
+                        .add(LoadHeadlineBoardEvent(episodeId)),
                     child: const Text('Retry'),
                   ),
                 ],
               ),
             );
           }
-          if (state is EpisodeHeadlinesLoaded) {
-            return Stack(
-              children: [
-                Column(
-                  children: [
-                    if (state.isGenerating)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        color: AppColors.info,
-                        child: Text(
-                          'Generating headlines... refresh to see new candidates.',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall!
-                              .copyWith(color: AppColors.textMax),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    Expanded(
-                      child: state.candidates.isEmpty
-                          ? const _EmptyState(
-                              icon: Icons.title,
-                              label: 'No headline candidates yet.')
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: state.candidates.length,
-                              itemBuilder: (_, index) {
-                                final c = state.candidates[index];
-                                return HeadlineCandidateCard(
-                                  candidate: c,
-                                  inFlight: state.isMutating,
-                                  onApprove: () => context
-                                      .read<EpisodeHeadlinesBloc>()
-                                      .add(ApproveHeadlineEvent(
-                                        candidateId: c.id,
-                                        episodeId: episodeId,
-                                      )),
-                                  onDelete: () => context
-                                      .read<EpisodeHeadlinesBloc>()
-                                      .add(DeleteHeadlineEvent(c.id)),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-                Positioned(
-                  right: 16,
-                  bottom: 16,
-                  child: FloatingActionButton.extended(
-                    heroTag: 'headlines_fab',
-                    onPressed: state.isMutating
-                        ? null
-                        : () => context
-                            .read<EpisodeHeadlinesBloc>()
-                            .add(GenerateHeadlinesEvent(episodeId)),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Generate'),
-                  ),
-                ),
-              ],
+          if (state is HeadlineBoardLoaded) {
+            if (state.candidates.isEmpty) {
+              return const _EmptyState(
+                icon: Icons.title,
+                label: 'No headline candidates yet.',
+              );
+            }
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: state.candidates.length,
+              itemBuilder: (_, index) =>
+                  HeadlineBoardCard(candidate: state.candidates[index]),
             );
           }
           return const SizedBox.shrink();

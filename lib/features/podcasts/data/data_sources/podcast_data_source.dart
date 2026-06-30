@@ -10,6 +10,7 @@ import '../../../../shared/data/http_helpers.dart';
 import '../../../../shared/errors/exception_handler.dart';
 import '../../../../shared/errors/failures/failure.dart';
 import '../models/podcast.dart';
+import '../models/headline_board_candidate.dart';
 import '../models/podcast_episode.dart';
 import '../models/podcast_headline_candidate.dart';
 import '../models/podcast_notification.dart';
@@ -169,6 +170,14 @@ abstract class IPodcastDataSource {
   /// UI auto-refetches list per Pre-Approved Lock #8.
   Future<Either<Failure, PodcastHeadlineCandidateModel>>
       approveHeadlineCandidate(String candidateId);
+
+  /// GET /api/v1/podcast-episodes/{id}/headline-board (WO-234 /
+  /// LSW-HEADLINE-ALERT-RENDER-001). Returns the normalized, server-ranked +
+  /// server-filtered headline board (`{ "candidates": [...] }`). Same admin auth
+  /// as headline-candidates. Candidates arrive in render order; an empty array is
+  /// valid. Display-only -- the parity-anchor surface shared with the email.
+  Future<Either<Failure, List<HeadlineBoardCandidate>>> getHeadlineBoard(
+      String episodeId);
 
   // ---------------------------------------------------------------------------
   // Notifications (LSW-007-D / WO-062) -- added by WO-077 / LSW-015
@@ -931,6 +940,25 @@ class PodcastDataSource implements IPodcastDataSource {
             path: '/api/v1/podcast-headline-candidates/$candidateId/approve',
             fromJsonDto: PodcastHeadlineCandidateModel.fromJsonDto,
           );
+
+  // GET /api/v1/podcast-episodes/{id}/headline-board (WO-234). Empty-tolerant:
+  // a missing/non-array `candidates` returns const [] rather than a parse failure.
+  @override
+  Future<Either<Failure, List<HeadlineBoardCandidate>>> getHeadlineBoard(
+          String episodeId) =>
+      HttpHelpers.getJsonSingle<List<HeadlineBoardCandidate>>(
+        auth: _auth,
+        client: _client,
+        path: '/api/v1/podcast-episodes/$episodeId/headline-board',
+        fromJsonDto: (json) {
+          final raw = json['candidates'];
+          if (raw is! List) return const <HeadlineBoardCandidate>[];
+          return raw
+              .map((e) =>
+                  HeadlineBoardCandidate.fromJsonDto(e as Map<String, dynamic>))
+              .toList();
+        },
+      );
 
   // ---------------------------------------------------------------------------
   // Notifications (LSW-007-D / WO-062) -- WO-077 / LSW-015

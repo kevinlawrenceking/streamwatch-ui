@@ -5,6 +5,7 @@ import 'presentation/bloc/episode_detail_bloc.dart';
 import 'presentation/bloc/episode_headlines_bloc.dart';
 import 'presentation/bloc/episode_notifications_bloc.dart';
 import 'presentation/bloc/episode_transcripts_bloc.dart';
+import 'presentation/bloc/headline_board_bloc.dart';
 
 /// Service locator for the Episode Detail feature (WO-077 / LSW-015).
 /// Registers 4 BLoCs as factories. The shared IPodcastDataSource is owned
@@ -29,6 +30,10 @@ class ServiceLocator {
 
     sl.registerFactory<EpisodeHeadlinesBloc>(
       () => EpisodeHeadlinesBloc(dataSource: sl<IPodcastDataSource>()),
+    );
+
+    sl.registerFactory<HeadlineBoardBloc>(
+      () => HeadlineBoardBloc(dataSource: sl<IPodcastDataSource>()),
     );
 
     sl.registerFactory<EpisodeNotificationsBloc>(

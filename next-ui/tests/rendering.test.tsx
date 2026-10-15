@@ -134,6 +134,43 @@ describe("EpisodePanel headline rendering", () => {
     expect(screen.getByText("Dana Reyes, Sam Ortiz")).toBeInTheDocument();
     expect(screen.getByText(row2.id)).toBeInTheDocument();
   });
+
+  it("keeps the status and editorial review visible and tucks processing details into a collapsed section", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(twoHeadlines)));
+    render(<EpisodePanel episode={row} onClose={() => {}} />);
+    await screen.findByText("2 available");
+    expect(screen.getByTestId("derived-status")).toHaveTextContent("Headlines Found");
+    expect(screen.getByText("Headline review")).toBeVisible();
+    expect(screen.getByText("Editorial approval, not headline availability")).toBeVisible();
+    const details = screen.getByText("Processing details").closest("details");
+    expect(details).not.toHaveAttribute("open");
+    expect(within(details!).getByText("Processing")).toBeInTheDocument();
+    expect(within(details!).getByText("Transcript")).toBeInTheDocument();
+  });
+
+  it("offers Expand and Restore from the keyboard only when the host can resize the panel", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(twoHeadlines)));
+    const { rerender } = render(<EpisodePanel episode={row} onClose={() => {}} />);
+    await screen.findByText("2 available");
+    expect(screen.queryByTestId("panel-size")).toBeNull();
+
+    const toggle = vi.fn();
+    rerender(<EpisodePanel episode={row} onClose={() => {}} expanded={false} onToggleExpanded={toggle} />);
+    const expand = screen.getByRole("button", { name: "Expand episode panel" });
+    expect(expand).toHaveTextContent("Expand");
+    expand.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(toggle).toHaveBeenCalledTimes(1);
+
+    rerender(<EpisodePanel episode={row} onClose={() => {}} expanded onToggleExpanded={toggle} />);
+    const restore = screen.getByRole("button", { name: "Restore episode panel width" });
+    expect(restore).toHaveTextContent("Restore");
+    restore.focus();
+    await userEvent.keyboard(" ");
+    expect(toggle).toHaveBeenCalledTimes(2);
+    // Resizing does not refetch or drop the loaded headlines.
+    expect(screen.getByText("Actor reveals why he walked away")).toBeInTheDocument();
+  });
 });
 
 describe("DailyLog view", () => {
@@ -295,5 +332,39 @@ describe("DailyLog view", () => {
     const panel = await screen.findByRole("complementary", { name: "Episode detail" });
     expect(await within(panel).findByText("No generated headlines returned")).toBeInTheDocument();
     expect(window.location.search).toContain(`episode=${row.id}`);
+  });
+  it("expands and restores the panel without losing the selected episode, its headlines or the deep link", async () => {
+    const fetchMock = api({ [row.id]: twoHeadlines, [row2.id]: { ...twoHeadlines, episodeId: row2.id, headlines: [] } });
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = renderLog();
+    await loadedLog();
+    await userEvent.click(screen.getByText("After the finale"));
+    const panel = await screen.findByRole("complementary", { name: "Episode detail" });
+    await within(panel).findByText("Actor reveals why he walked away");
+    const board = container.querySelector(".sw-board")!;
+    expect(board).toHaveClass("sw-board--with-panel");
+    expect(board).not.toHaveClass("sw-board--panel-expanded");
+    const headlineCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).includes(`/episodes/${row.id}/headlines`)).length;
+    const callsBefore = headlineCalls();
+
+    await userEvent.click(within(panel).getByRole("button", { name: "Expand episode panel" }));
+    expect(board).toHaveClass("sw-board--panel-expanded");
+    expect(within(panel).getByText("Actor reveals why he walked away")).toBeInTheDocument();
+    expect(within(panel).getByText("2 available")).toBeInTheDocument();
+    expect(within(bodyRows()[0]).getByText("After the finale").closest("tr")).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toContain(`episode=${row.id}`);
+    expect(headlineCalls()).toBe(callsBefore);
+
+    // The wider reading mode stays on when moving to another episode.
+    await userEvent.click(screen.getByText("The comeback"));
+    const next = await screen.findByRole("complementary", { name: "Episode detail" });
+    expect(await within(next).findByText("No generated headlines returned")).toBeInTheDocument();
+    expect(board).toHaveClass("sw-board--panel-expanded");
+    expect(window.location.search).toContain(`episode=${row2.id}`);
+
+    await userEvent.click(within(next).getByRole("button", { name: "Restore episode panel width" }));
+    expect(board).toHaveClass("sw-board--with-panel");
+    expect(board).not.toHaveClass("sw-board--panel-expanded");
+    expect(within(next).getByText("The comeback")).toBeInTheDocument();
   });
 });

@@ -67,12 +67,17 @@ export function EpisodePanel({
   count,
   onCount,
   onClose,
+  expanded = false,
+  onToggleExpanded,
 }: {
   episode: DailyLogRow;
   /** The log's headline check for this row, used for the status until this panel's own request returns. */
   count?: HeadlineCount;
   onCount?: (c: HeadlineCount) => void;
   onClose: () => void;
+  /** Wide reading mode; the Expand/Restore control shows only when onToggleExpanded is set. */
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 }) {
   const [state, setState] = useState<HeadlineState>({ status: "loading" });
   const [copied, setCopied] = useState<string | null>(null);
@@ -164,9 +169,24 @@ export function EpisodePanel({
             )}
           </div>
         </div>
-        <button type="button" className="btn--icon sw-iconbtn" onClick={onClose} aria-label="Close episode detail" title="Close (Esc)">
-          <Icon name="close" />
-        </button>
+        <div className="sw-panel-actions">
+          {onToggleExpanded && (
+            <button
+              type="button"
+              className="sw-panel-size"
+              data-testid="panel-size"
+              onClick={onToggleExpanded}
+              aria-label={expanded ? "Restore episode panel width" : "Expand episode panel"}
+              title={expanded ? "Restore the default panel width" : "Widen the panel for reading"}
+            >
+              <Icon name={expanded ? "closeFullscreen" : "openInFull"} size={16} />
+              {expanded ? "Restore" : "Expand"}
+            </button>
+          )}
+          <button type="button" className="btn--icon sw-iconbtn" onClick={onClose} aria-label="Close episode detail" title="Close (Esc)">
+            <Icon name="close" />
+          </button>
+        </div>
         {copied && (
           <div className="sw-toast" role="status">
             {copied}
@@ -186,18 +206,25 @@ export function EpisodePanel({
           </h3>
           <div className="sw-pipeline">
             <DerivedStatusChip status={derived.status} reason={derived.reason} />
-            <span className="sw-pipeline-item">
-              Processing <StatusChip status={episode.processingStatus} />
-            </span>
-            <span className="sw-pipeline-item">
-              Transcript <StatusChip status={episode.transcriptStatus} />
-            </span>
+            <div className="sw-review" title="Editorial approval state; not whether headlines exist">
+              <span className="sw-review-label">Headline review</span> <StatusChip status={episode.headlineStatus} />
+              <span className="sw-review-note">Editorial approval, not headline availability</span>
+            </div>
           </div>
           <p className="sw-pipeline-reason">{derived.reason}</p>
-          <div className="sw-review" title="Editorial approval state; not whether headlines exist">
-            <span className="sw-review-label">Headline review</span> <StatusChip status={episode.headlineStatus} />
-            <span className="sw-review-note">Editorial approval, not headline availability</span>
-          </div>
+          <details className="sw-pipeline-more">
+            <summary>
+              <Icon name="expandMore" size={16} className="sw-pipeline-more-icon" /> Processing details
+            </summary>
+            <div className="sw-pipeline">
+              <span className="sw-pipeline-item">
+                Processing <StatusChip status={episode.processingStatus} />
+              </span>
+              <span className="sw-pipeline-item">
+                Transcript <StatusChip status={episode.transcriptStatus} />
+              </span>
+            </div>
+          </details>
         </section>
 
         <section className="sw-psection" aria-labelledby="sw-headlines-h">

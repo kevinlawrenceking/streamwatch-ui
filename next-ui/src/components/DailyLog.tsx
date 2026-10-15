@@ -58,6 +58,8 @@ export function DailyLog({
   const [filter, setFilter] = useState<Filter>("All");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [selectedId, setSelectedId] = useState<string | null>(initialEpisodeId);
+  // Panel width preference; kept across episode changes and closing the panel.
+  const [panelExpanded, setPanelExpanded] = useState(false);
   const [deepLinked, setDeepLinked] = useState<DailyLogRow | null>(null);
   const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const requestSeq = useRef(0);
@@ -115,6 +117,7 @@ export function DailyLog({
   }, [selectedId, load.status, rows, deepLinked?.id]);
 
   const closePanel = useCallback(() => setSelectedId(null), []);
+  const togglePanelSize = useCallback(() => setPanelExpanded((v) => !v), []);
 
   function goTo(target: Ymd) {
     if (!isValidYmd(target) || target > today) return;
@@ -198,7 +201,7 @@ export function DailyLog({
     <div className="sw-page">
       {loaded && <SummaryRow data={loaded} summary={summary} />}
 
-      <div className={`sw-board${selectedId ? " sw-board--with-panel" : ""}`}>
+      <div className={`sw-board${selectedId ? ` sw-board--with-panel${panelExpanded ? " sw-board--panel-expanded" : ""}` : ""}`}>
         <section className="sw-board-main" aria-label="Daily podcast log">
           {load.status === "loading" && (
             <>
@@ -249,7 +252,15 @@ export function DailyLog({
         </section>
 
         {selectedId && selectedRow && (
-          <EpisodePanel key={selectedRow.id} episode={selectedRow} count={counts.get(selectedRow.id)} onCount={(c) => record(selectedRow.id, c)} onClose={closePanel} />
+          <EpisodePanel
+            key={selectedRow.id}
+            episode={selectedRow}
+            count={counts.get(selectedRow.id)}
+            onCount={(c) => record(selectedRow.id, c)}
+            onClose={closePanel}
+            expanded={panelExpanded}
+            onToggleExpanded={togglePanelSize}
+          />
         )}
         {selectedId && !selectedRow && load.status === "loaded" && (
           <aside className="sw-panel" aria-label="Episode detail">

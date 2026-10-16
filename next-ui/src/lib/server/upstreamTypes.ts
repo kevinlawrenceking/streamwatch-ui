@@ -77,3 +77,18 @@ export interface UpstreamHeadlineCandidate {
   sensitivity_label?: string | null;
   created_at?: string;
 }
+
+/**
+ * GET /api/v1/podcast-episodes/{id}/notifications item, reduced to the fields
+ * this app reads. The upstream row also carries recipient data, which is never
+ * typed, copied or forwarded here.
+ */
+export interface UpstreamNotification {
+  episode_id?: string;
+  channel?: string;
+  subject?: string;
+  body?: string;
+  status?: string;
+  sent_at?: string | null;
+  created_at?: string;
+}

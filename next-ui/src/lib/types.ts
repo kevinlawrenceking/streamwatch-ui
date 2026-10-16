@@ -93,7 +93,7 @@ export interface HeadlineItem {
   sensitivity: string | null;
 }
 
-export type HeadlineSource = "headline-board" | "headline-candidates";
+export type HeadlineSource = "headline-board" | "headline-candidates" | "v2-delivered-sheet";
 
 export interface HeadlinesResponse {
   episodeId: string;
@@ -101,4 +101,19 @@ export interface HeadlinesResponse {
   /** Why the fallback source was used, when it was. */
   sourceNote: string | null;
   headlines: HeadlineItem[];
+}
+
+export interface TranscriptSegment {
+  /** Real start time of the paragraph's first word, or null when the transcript has no aligned timings. */
+  start: string | null;
+  text: string;
+}
+
+export interface TranscriptResponse {
+  episodeId: string;
+  /** Saved transcript variant (e.g. deepgram_timed_v1); null when no transcript is saved. */
+  variant: string | null;
+  timed: boolean;
+  wordCount: number;
+  segments: TranscriptSegment[];
 }

@@ -474,3 +474,32 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
   .sw-panel-size { display: none; }
   .sw-review { border-radius: var(--radius-lg); }
 }
+
+/* -- Transcript viewer ------------------------------------------------------- */
+
+.sw-tx-backdrop {
+  position: fixed; inset: 0; z-index: calc(var(--z-modal) + 10);
+  display: flex; align-items: center; justify-content: center; padding: var(--sp-lg);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.sw-tx {
+  display: flex; flex-direction: column; width: min(880px, 100%); max-height: min(88vh, 100%);
+  background: color-mix(in srgb, var(--navy) 26%, var(--bg)); border: 1px solid var(--sw-line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+}
+.sw-tx-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-md); padding: 20px var(--sp-lg) var(--sp-md); border-bottom: 1px solid var(--sw-line-soft); }
+.sw-tx-podcast { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+.sw-tx-episode { margin-top: 2px; font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--text-max); overflow-wrap: anywhere; }
+.sw-tx-h { margin-top: 10px; font-family: var(--font-body); font-size: 13px; font-weight: 700; letter-spacing: 0.6px; color: var(--text-dim); }
+.sw-tx-meta { margin-top: 4px; font-size: 13px; color: var(--text-dim); }
+.sw-tx-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-md) var(--sp-lg) var(--sp-lg); }
+.sw-tx-para { margin: 0 0 14px; font-size: 16px; line-height: 1.65; color: var(--text-primary); max-width: 72ch; }
+.sw-tx-time { display: inline-block; min-width: 64px; margin-right: 10px; font-size: 13px; font-weight: 600; color: var(--blue); }
+@media (max-width: 860px) {
+  .sw-tx-backdrop { padding: 0; }
+  .sw-tx { width: 100vw; max-height: 100vh; height: 100vh; border-radius: 0; border: none; }
+  .sw-tx-head { padding: var(--sp-md); }
+  .sw-tx-body { padding: var(--sp-sm) var(--sp-md) var(--sp-md); }
+  .sw-tx-para { font-size: 15px; }
+  .sw-tx-time { display: block; margin-bottom: 2px; }
+}

@@ -9,6 +9,7 @@ import type { DailyLogRow, HeadlinesResponse } from "@/lib/types";
 import { HeadlineCard, headlineCopyText } from "./HeadlineCard";
 import { Icon } from "./icons";
 import { DerivedStatusChip, StatusChip } from "./StatusChip";
+import { TranscriptDialog } from "./TranscriptDialog";
 
 type HeadlineState =
   | { status: "loading" }
@@ -83,6 +84,7 @@ export function EpisodePanel({
   const [copied, setCopied] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [showFullDescription, setShowFullDescription] = useState(false);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
   const onCountRef = useRef(onCount);
   onCountRef.current = onCount;
   const now = useNow(60_000);
@@ -106,11 +108,14 @@ export function EpisodePanel({
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") onClose();
+      if (ev.key !== "Escape") return;
+      // Escape closes the transcript first, then the panel.
+      if (transcriptOpen) setTranscriptOpen(false);
+      else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, transcriptOpen]);
 
   const copy = useCallback(async (text: string, label: string) => {
     try {
@@ -170,6 +175,16 @@ export function EpisodePanel({
           </div>
         </div>
         <div className="sw-panel-actions">
+          <button
+            type="button"
+            className="btn--icon sw-iconbtn"
+            data-testid="view-transcript"
+            onClick={() => setTranscriptOpen(true)}
+            aria-label="View transcript"
+            title="View transcript"
+          >
+            <Icon name="description" />
+          </button>
           {onToggleExpanded && (
             <button
               type="button"
@@ -361,6 +376,9 @@ export function EpisodePanel({
           )}
         </section>
       </div>
+      {transcriptOpen && (
+        <TranscriptDialog episodeId={episode.id} podcastName={podcastName} title={title} onClose={() => setTranscriptOpen(false)} />
+      )}
     </aside>
   );
 }

@@ -173,6 +173,49 @@ describe("EpisodePanel headline rendering", () => {
   });
 });
 
+describe("EpisodePanel transcript viewer", () => {
+  it("loads the transcript only when opened, and Escape closes the viewer before the panel", async () => {
+    const tx = { episodeId: row.id, variant: "deepgram_timed_v1", timed: true, wordCount: 5, segments: [{ start: "1:05", text: "Welcome back to the show." }] };
+    const fetchMock = vi.fn(async (url: string) => jsonResponse(String(url).endsWith("/transcript") ? tx : twoHeadlines));
+    vi.stubGlobal("fetch", fetchMock);
+    const onClose = vi.fn();
+    render(<EpisodePanel episode={row} onClose={onClose} />);
+    await screen.findByText("2 available");
+    const txCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/transcript")).length;
+    expect(txCalls()).toBe(0);
+
+    await userEvent.click(screen.getByRole("button", { name: "View transcript" }));
+    const dialog = await screen.findByRole("dialog", { name: "Transcript" });
+    expect(await within(dialog).findByText("Welcome back to the show.")).toBeInTheDocument();
+    expect(within(dialog).getByText("1:05")).toBeInTheDocument();
+    expect(within(dialog).getByText("After the finale")).toBeInTheDocument();
+    expect(txCalls()).toBe(1);
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // Headlines are untouched by the viewer.
+    expect(screen.getByText("Actor reveals why he walked away")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows unavailable and error states without inventing text", async () => {
+    const empty = { episodeId: row.id, variant: null, timed: false, wordCount: 0, segments: [] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).endsWith("/transcript") ? jsonResponse(empty) : jsonResponse(twoHeadlines))));
+    const { unmount } = render(<EpisodePanel episode={row} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "View transcript" }));
+    expect(await screen.findByText("No transcript saved")).toBeInTheDocument();
+    unmount();
+
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).endsWith("/transcript") ? jsonResponse({ error: { status: 403, kind: "forbidden", message: "admin access required" } }, 403) : jsonResponse(twoHeadlines))));
+    render(<EpisodePanel episode={row} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "View transcript" }));
+    expect(await screen.findByText("Transcript could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Transcripts are restricted to StreamWatch admins.")).toBeInTheDocument();
+  });
+});
+
 describe("DailyLog view", () => {
   const loaded: DailyLogResponse = {
     day: "2026-10-08",

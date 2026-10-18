@@ -57,10 +57,17 @@ export interface UpstreamBoardCandidate {
   fact_statement?: string | null;
   quote?: string;
   approx_start_time?: string | null;
-  heat_score?: number;
+  /** Number when scored; null (or absent on older APIs) when no score exists (WO-346). */
+  heat_score?: number | null;
   heat_band?: string;
   score_signals_display?: string[] | null;
   needs_verification?: boolean;
+  /** WO-346: "podcast_v2" for a delivered-sheet row; null/absent for a legacy candidate. */
+  origin?: string | null;
+  /** WO-346: stored "HH:MM:SS" anchors of a delivered v2 headline. */
+  timecode_start?: string | null;
+  timecode_end?: string | null;
+  evidence_status?: string | null;
 }
 
 /** GET /api/v1/podcast-episodes/{id}/headline-candidates item. */
@@ -74,8 +81,15 @@ export interface UpstreamHeadlineCandidate {
   speaker_name?: string | null;
   timestamp_start_ms?: number | null;
   heat_band?: string | null;
+  percentile_rank?: number | null;
   sensitivity_label?: string | null;
   created_at?: string;
+  /** WO-346 Podcast v2 delivered-sheet fields (absent on legacy rows and older APIs). */
+  timecode_start?: string | null;
+  timecode_end?: string | null;
+  origin?: string | null;
+  evidence_quote?: string | null;
+  evidence_status?: string | null;
 }
 
 /**

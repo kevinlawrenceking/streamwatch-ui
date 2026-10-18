@@ -192,7 +192,8 @@ describe("loadHeadlines v2 delivered sheet", () => {
     expect(json).not.toMatch(/recipient|subject|"body"|notification_id|"n1"/);
     expect(Object.keys(res).sort()).toEqual(["episodeId", "headlines", "source", "sourceNote"]);
     expect(Object.keys(res.headlines[0]).sort()).toEqual(
-      ["factStatement", "headline", "heatBand", "key", "needsVerification", "quote", "rank", "sensitivity", "signals", "speaker", "status", "timecode"],
+      // WO-346 added the explicit scored / origin / evidenceStatus markers; still an allowlist.
+      ["evidenceStatus", "factStatement", "headline", "heatBand", "key", "needsVerification", "origin", "quote", "rank", "scored", "sensitivity", "signals", "speaker", "status", "timecode"],
     );
   });
 

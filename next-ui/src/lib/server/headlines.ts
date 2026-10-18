@@ -1,6 +1,6 @@
 import "server-only";
 
-import { formatOffsetMs } from "@/lib/timecode";
+import { formatClock, formatOffsetMs } from "@/lib/timecode";
 import type { HeadlineItem, HeadlinesResponse } from "@/lib/types";
 import { UpstreamError, parseJson, toUpstreamError, type UpstreamFetch } from "./upstream";
 import type { UpstreamBoardCandidate, UpstreamHeadlineCandidate, UpstreamNotification } from "./upstreamTypes";
@@ -44,7 +44,8 @@ export function fromBoard(items: UpstreamBoardCandidate[]): HeadlineItem[] {
         key: `board-${c.rank ?? i}-${c.fact_id ?? i}`,
         rank: typeof c.rank === "number" ? c.rank : null,
         headline,
-        timecode: text(c.approx_start_time),
+        // The board's own locator first; a WO-346 v2 row carries its delivered timecode.
+        timecode: text(c.approx_start_time) ?? formatClock(c.timecode_start),
         heatBand: text(c.heat_band),
         signals: Array.isArray(c.score_signals_display) ? c.score_signals_display.filter((s) => typeof s === "string") : [],
         needsVerification: typeof c.needs_verification === "boolean" ? c.needs_verification : null,
@@ -53,6 +54,11 @@ export function fromBoard(items: UpstreamBoardCandidate[]): HeadlineItem[] {
         status: null,
         speaker: null,
         sensitivity: null,
+        // WO-346: the API sends heat_score null for an unscored row (older APIs sent 0 for
+        // every row and are left as "scored" only when a number arrives).
+        scored: typeof c.heat_score === "number",
+        origin: text(c.origin),
+        evidenceStatus: text(c.evidence_status),
       };
     })
     .filter((h): h is HeadlineItem => h !== null);
@@ -63,22 +69,38 @@ export function fromCandidates(items: UpstreamHeadlineCandidate[]): HeadlineItem
     .map((c): HeadlineItem | null => {
       const headline = text(c.headline_text) ?? text(c.angle_headline);
       if (!headline) return null;
+      const heatBand = text(c.heat_band)?.toLowerCase() ?? null;
       return {
         key: `cand-${c.id}`,
         rank: null,
         headline,
-        timecode: formatOffsetMs(c.timestamp_start_ms ?? null),
-        heatBand: text(c.heat_band)?.toLowerCase() ?? null,
+        // WO-346: a v2 row's delivered "HH:MM:SS" anchor; legacy rows keep the fact offset.
+        timecode: formatClock(c.timecode_start) ?? formatOffsetMs(c.timestamp_start_ms ?? null),
+        heatBand,
         signals: [],
         needsVerification: null,
         factStatement: null,
-        quote: text(c.supporting_quote),
+        // WO-346: the engine's evidence quote when it was stored; legacy rows keep the fact quote.
+        quote: text(c.evidence_quote) ?? text(c.supporting_quote),
         status: text(c.status),
         speaker: text(c.speaker_name),
         sensitivity: text(c.sensitivity_label),
+        // The candidates route has no heat_score; a frozen band or percentile is the score evidence.
+        scored: heatBand !== null || typeof c.percentile_rank === "number",
+        origin: text(c.origin),
+        evidenceStatus: text(c.evidence_status),
       };
     })
     .filter((h): h is HeadlineItem => h !== null);
+}
+
+export const V2_STRUCTURED_NOTE =
+  "Structured Podcast v2 headlines, as delivered. Unscored until scoring runs; evidence is shown only where it was stored.";
+
+/** WO-346: the note for a structured set that is entirely Podcast v2 rows, else the given default. */
+export function structuredNote(items: HeadlineItem[], fallback: string | null): string | null {
+  if (items.length > 0 && items.every((h) => h.origin === "podcast_v2")) return V2_STRUCTURED_NOTE;
+  return fallback;
 }
 
 async function loadLegacyHeadlines(episodeId: string, token: string | null, fetcher: UpstreamFetch): Promise<HeadlinesResponse> {
@@ -87,25 +109,24 @@ async function loadLegacyHeadlines(episodeId: string, token: string | null, fetc
   const board = await fetcher(`${base}/headline-board`, { token });
   if (board.status === 200) {
     const body = parseJson<{ candidates?: UpstreamBoardCandidate[] | null }>(board);
-    return {
-      episodeId,
-      source: "headline-board",
-      sourceNote: null,
-      headlines: fromBoard(Array.isArray(body.candidates) ? body.candidates : []),
-    };
+    const headlines = fromBoard(Array.isArray(body.candidates) ? body.candidates : []);
+    return { episodeId, source: "headline-board", sourceNote: structuredNote(headlines, null), headlines };
   }
   if (board.status !== 404 || isEpisodeNotFound(board.body)) throw toUpstreamError(board);
 
   const cands = await fetcher(`${base}/headline-candidates`, { token });
   if (cands.status !== 200) throw toUpstreamError(cands);
   const list = parseJson<UpstreamHeadlineCandidate[] | null>(cands);
+  const headlines = fromCandidates(Array.isArray(list) ? list : []);
   return {
     episodeId,
     source: "headline-candidates",
-    sourceNote:
+    sourceNote: structuredNote(
+      headlines,
       "This API has no headline-board route, so these are the raw generated candidates in creation order. " +
-      "Status is the editorial review state.",
-    headlines: fromCandidates(Array.isArray(list) ? list : []),
+        "Status is the editorial review state.",
+    ),
+    headlines,
   };
 }
 
@@ -159,6 +180,9 @@ export function parseV2Sheet(body: string): HeadlineItem[] | null {
       status: null,
       speaker: null,
       sensitivity: null,
+      scored: false,
+      origin: "podcast_v2",
+      evidenceStatus: "unavailable",
     });
   }
   return items;

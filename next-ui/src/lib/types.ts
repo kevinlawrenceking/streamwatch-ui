@@ -91,6 +91,15 @@ export interface HeadlineItem {
   status: string | null;
   speaker: string | null;
   sensitivity: string | null;
+  /**
+   * WO-346. scored is false when no numeric score exists for the headline (pending is
+   * not a score of zero); undefined when the source carries no score information at all.
+   * origin is "podcast_v2" for a structured Podcast v2 row. evidenceStatus is the stored
+   * "available" | "unavailable" marker of a v2 row.
+   */
+  scored?: boolean;
+  origin?: string | null;
+  evidenceStatus?: string | null;
 }
 
 export type HeadlineSource = "headline-board" | "headline-candidates" | "v2-delivered-sheet";

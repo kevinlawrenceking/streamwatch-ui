@@ -45,6 +45,16 @@ export function HeadlineCard({ item, index, onCopy }: { item: HeadlineItem; inde
         </div>
         <div className="sw-pills">
           {HEAT_LABEL[band] && <span className={`sw-pill sw-pill--band sw-band--${band}`}>{HEAT_LABEL[band]}</span>}
+          {item.scored === false && (
+            <span className="sw-pill" data-testid="unscored" title="No score exists for this headline yet; pending is not a score of zero">
+              Unscored
+            </span>
+          )}
+          {item.evidenceStatus === "unavailable" && item.origin === "podcast_v2" && (
+            <span className="sw-pill" data-testid="evidence-unavailable" title="The stored record carries text and timecode only">
+              Evidence unavailable
+            </span>
+          )}
           {item.signals.map((s) => (
             <span key={s} className="sw-pill">
               {s}

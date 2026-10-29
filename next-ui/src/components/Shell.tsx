@@ -5,20 +5,22 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@/lib/types";
 import { Icon } from "./icons";
 
+export type ShellSection = "daily-log" | "roster";
+
 interface NavItem {
   label: string;
   /** Route in this app; null when the screen is still Flutter-only. */
   href: string | null;
-  active?: boolean;
+  section?: ShellSection;
 }
 
-// Only the Daily Log is migrated. The other sections are shown disabled, with
-// the reason, so the navigation reads like the approved design without
-// offering screens that do not exist here.
+// The Daily Log and roster control (WO-343) are migrated. Settings is shown
+// disabled, with the reason, so the navigation reads like the approved design
+// without offering a screen that does not exist here.
 const NAV: NavItem[] = [
-  { label: "Daily Log", href: "/podcasts/daily-log", active: true },
-  { label: "Podcasts", href: null },
-  { label: "Add Podcast", href: null },
+  { label: "Daily Log", href: "/podcasts/daily-log", section: "daily-log" },
+  { label: "Podcasts", href: "/podcasts/roster", section: "roster" },
+  { label: "Add Podcast", href: "/podcasts/roster?add=1" },
   { label: "Settings", href: null },
 ];
 
@@ -81,7 +83,17 @@ function UserMenu({ session }: { session: SessionInfo }) {
 }
 
 /** Top navigation shell. [toolbar] holds the current screen's search, date and refresh controls. */
-export function Shell({ session, toolbar, children }: { session: SessionInfo; toolbar?: ReactNode; children: ReactNode }) {
+export function Shell({
+  session,
+  section = "daily-log",
+  toolbar,
+  children,
+}: {
+  session: SessionInfo;
+  section?: ShellSection;
+  toolbar?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="sw-shell">
       <header className="sw-nav">
@@ -90,17 +102,18 @@ export function Shell({ session, toolbar, children }: { session: SessionInfo; to
           <span className="sw-brand-name">StreamWatch</span>
         </a>
         <nav className="sw-nav-links" aria-label="StreamWatch">
-          {NAV.map((item) =>
-            item.href ? (
-              <a key={item.label} className={`sw-nav-link${item.active ? " sw-nav-link--active" : ""}`} href={item.href} aria-current={item.active ? "page" : undefined}>
+          {NAV.map((item) => {
+            const active = item.section === section;
+            return item.href ? (
+              <a key={item.label} className={`sw-nav-link${active ? " sw-nav-link--active" : ""}`} href={item.href} aria-current={active ? "page" : undefined}>
                 {item.label}
               </a>
             ) : (
               <span key={item.label} className="sw-nav-link sw-nav-link--disabled" aria-disabled="true" title="Not migrated yet. Use the Flutter app.">
                 {item.label}
               </span>
-            ),
-          )}
+            );
+          })}
         </nav>
         <div className="sw-nav-tools">
           {toolbar}

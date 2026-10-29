@@ -106,3 +106,17 @@ export interface UpstreamNotification {
   sent_at?: string | null;
   created_at?: string;
 }
+
+/**
+ * GET /api/v1/podcasts item as WO-343 serves it (models.Podcast, BLUE contract
+ * docs/contracts/wo343_roster_control_api.md). rss_url is omitted when the
+ * podcast has no feed, and APIs older than WO-343 never send it.
+ */
+export interface UpstreamRosterPodcast extends UpstreamPodcast {
+  rss_url?: string;
+  notes?: string;
+  youtube_freshness_check?: boolean;
+  deactivated_at?: string;
+  created_at?: string;
+  updated_at?: string;
+}

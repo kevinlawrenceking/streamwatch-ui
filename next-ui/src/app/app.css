@@ -443,6 +443,29 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 .sw-login-error { color: var(--error); font-size: 13px; margin-bottom: var(--sp-md); }
 .sw-login-submit { justify-content: center; height: 48px; border-radius: var(--radius-md); font-size: 16px; letter-spacing: 1px; color: var(--text-max); }
 
+/* -- Roster control (WO-343) ------------------------------------------------- */
+
+.sw-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-primary); cursor: pointer; white-space: nowrap; }
+.sw-add { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sw-roster-table { min-width: 720px; }
+.sw-col-updated { width: 200px; white-space: nowrap; }
+.sw-feed { overflow-wrap: anywhere; font-size: 13px; }
+.sw-row--inactive td { color: var(--text-dim); }
+.sw-rowlink { padding: 0; background: none; border: none; cursor: pointer; text-align: left; font-weight: 700; color: var(--text-max); }
+.sw-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); margin-top: var(--sp-sm); font-size: 13px; }
+.sw-pager-buttons { display: inline-flex; gap: var(--sp-sm); }
+.sw-banner-close { margin-left: auto; color: inherit; }
+.sw-form { display: grid; gap: var(--sp-md); }
+.sw-form .form-group { margin-bottom: 0; }
+.sw-form-hint { margin-top: 4px; font-size: 13px; color: var(--text-dim); }
+.sw-form-hint--warn { color: var(--amber); }
+.sw-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-sm); }
+.sw-form-actions--start { justify-content: flex-start; margin-top: var(--sp-sm); }
+.sw-form-dialog { width: min(560px, 100%); }
+.sw-history { list-style: none; display: grid; gap: 10px; }
+.sw-history-title { color: var(--text-max); font-weight: 600; overflow-wrap: anywhere; }
+.sw-history-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 2px; font-size: 13px; color: var(--text-dim); }
+
 /* -- Narrow screens ---------------------------------------------------------- */
 
 @media (max-width: 1400px) {

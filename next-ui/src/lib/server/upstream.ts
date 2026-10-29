@@ -10,7 +10,8 @@ export type ErrorKind =
   | "not_found"
   | "upstream"
   | "network"
-  | "bad_request";
+  | "bad_request"
+  | "conflict";
 
 export class UpstreamError extends Error {
   constructor(
@@ -29,10 +30,12 @@ export interface RawResponse {
 }
 
 export interface UpstreamRequest {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH";
   query?: Record<string, string | undefined>;
   token?: string | null;
   headers?: Record<string, string>;
+  /** JSON request body; sent with Content-Type: application/json. */
+  json?: unknown;
 }
 
 /** Low-level call to the StreamWatch API. Throws only for network failures. */
@@ -48,10 +51,12 @@ export const upstreamFetch: UpstreamFetch = async (path, req = {}) => {
   }
   const headers: Record<string, string> = { Accept: "application/json", ...req.headers };
   if (req.token) headers.Authorization = `Bearer ${req.token}`;
+  if (req.json !== undefined) headers["Content-Type"] = "application/json";
   try {
     const res = await fetch(url, {
       method: req.method ?? "GET",
       headers,
+      ...(req.json !== undefined ? { body: JSON.stringify(req.json) } : {}),
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -67,6 +72,7 @@ export function kindForStatus(status: number): ErrorKind {
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 400) return "bad_request";
+  if (status === 409) return "conflict";
   return "upstream";
 }
 

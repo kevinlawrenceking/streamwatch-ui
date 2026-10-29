@@ -5,7 +5,7 @@ export interface ApiErrorBody {
   error: {
     status: number;
     message: string;
-    /** "session_expired" | "unauthenticated" | "forbidden" | "upstream" | "network" | "bad_request" */
+    /** "session_expired" | "unauthenticated" | "forbidden" | "upstream" | "network" | "bad_request" | "conflict" */
     kind: string;
   };
 }
@@ -125,4 +125,54 @@ export interface TranscriptResponse {
   timed: boolean;
   wordCount: number;
   segments: TranscriptSegment[];
+}
+
+// --- Roster control (WO-343) --------------------------------------------------
+
+export interface RosterPodcast {
+  id: string;
+  name: string;
+  displayName: string | null;
+  isActive: boolean;
+  /** The canonical feed the poller monitors. Null = not RSS-monitored. */
+  rssUrl: string | null;
+  notes: string | null;
+  deactivatedAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface RosterListResponse {
+  items: RosterPodcast[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+/**
+ * Result of a roster write. feedNotSaved is true when a feed was sent but the
+ * API's response does not carry it: an API older than WO-343 accepts the
+ * request and drops rss_url without an error.
+ */
+export interface RosterWriteResponse {
+  podcast: RosterPodcast;
+  feedNotSaved: boolean;
+}
+
+export interface RosterEpisode {
+  id: string;
+  title: string | null;
+  publishedAt: string | null;
+  discoveredAt: string | null;
+  processingStatus: string | null;
+  headlineStatus: string | null;
+}
+
+export interface RosterHistoryResponse {
+  podcastId: string;
+  items: RosterEpisode[];
+  page: number;
+  total: number;
+  totalPages: number;
 }

@@ -120,16 +120,46 @@ describe.skipIf(!API)("legacy Flutter create payload against the WO-343 API", ()
     return { status: res.status, text: await res.text() };
   }
 
-  it("rejects the description key under the strict decoder", async () => {
-    const r = await post({ name: `IT ${run} flutter desc`, description: "x" });
-    expect(r.status).toBe(400);
-    expect(r.text).toContain('unknown field \\"description\\"');
+  async function getById(id: string) {
+    const res = await fetch(`${API}/api/v1/podcasts/${id}`);
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  }
+
+  // Contract v1.1: poller membership is exactly is_active = true AND rss_url IS NOT NULL
+  // (streamwatch-v2 v2/db_roster.py ROSTER_SQL); rss_url is omitted from responses when null.
+  const pollEligible = (p: Record<string, any>) => p.is_active === true && typeof p.rss_url === "string" && p.rss_url !== "";
+
+  // v1.1 "Legacy create compatibility": the deployed Flutter {"name","description"} shape is
+  // a 201 feedless ACTIVE create, with description stored as notes.
+  it("accepts the legacy {name, description} create: active, feedless, description stored as notes, not polled", async () => {
+    const r = await post({ name: `IT ${run} flutter desc`, description: "legacy description" });
+    expect(r.status).toBe(201);
+    const created = JSON.parse(r.text) as Record<string, any>;
+    expect(created).toMatchObject({ is_active: true, notes: "legacy description" });
+    expect(created).not.toHaveProperty("rss_url");
+    expect(created).not.toHaveProperty("deactivated_at");
+    expect(created).not.toHaveProperty("description");
+    const read = await getById(created.id);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ id: created.id, is_active: true, notes: "legacy description" });
+    expect(read.body).not.toHaveProperty("rss_url");
+    expect(pollEligible(read.body)).toBe(false);
   });
 
-  it("rejects a name-only create because new podcasts default to active", async () => {
+  // v1.1 "Legacy create compatibility": the deployed Flutter {"name"} shape is a 201 feedless
+  // ACTIVE create that the poller roster excludes until PATCH supplies rss_url.
+  it("accepts the legacy name-only create: active, feedless, not polled", async () => {
     const r = await post({ name: `IT ${run} flutter plain` });
-    expect(r.status).toBe(400);
-    expect(r.text).toContain("rss_url is required for an active podcast");
+    expect(r.status).toBe(201);
+    const created = JSON.parse(r.text) as Record<string, any>;
+    expect(created).toMatchObject({ is_active: true });
+    expect(created).not.toHaveProperty("rss_url");
+    expect(created).not.toHaveProperty("deactivated_at");
+    const read = await getById(created.id);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ id: created.id, is_active: true });
+    expect(read.body).not.toHaveProperty("rss_url");
+    expect(pollEligible(read.body)).toBe(false);
   });
 
   it("accepts the smallest compatible legacy payload: notes plus is_active false", async () => {

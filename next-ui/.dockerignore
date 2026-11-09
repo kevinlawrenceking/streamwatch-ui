@@ -1,0 +1,19 @@
+# Build context is next-ui/. Only package files, src/, public/ and the
+# config files reach the image build; nothing local or secret.
+node_modules
+.next
+out
+coverage
+tests
+scripts
+*.log
+*.tsbuildinfo
+next-env.d.ts
+vitest.config.mts
+README.md
+.env
+.env.*
+.git
+.gitignore
+Dockerfile
+.dockerignore

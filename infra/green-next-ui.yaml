@@ -1,0 +1,470 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  StreamWatch GREEN next-ui (WO-343) - Next.js on ECS Fargate in an existing
+  cluster, behind a private (internal) ALB reached only through a CloudFront
+  VPC origin, protected by AWS WAF. Creates new resources only; it does not
+  modify the Flutter distribution, the StreamWatch API, the database, the VPC
+  or the cluster. Deploy in us-east-1 (CloudFront-scope WAF requirement).
+  See docs/GREEN_NEXT_UI_HOSTING.md.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: 'Existing network and cluster (operator-supplied; no defaults)' }
+        Parameters: [VpcId, PrivateSubnetIds, EcsClusterName, CloudFrontOriginFacingPrefixListId]
+      - Label: { default: Application }
+        Parameters: [ImageUri, ApiBaseUrl, DesiredCount]
+      - Label: { default: WAF }
+        Parameters: [LoginRateLimit, ManagedRuleGroupMode]
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing VPC that holds the private subnets (must have an internet gateway; VPC-origin prerequisite).
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >-
+      Two existing PRIVATE subnets (route 0.0.0.0/0 via NAT, no public IPs) in
+      different AZs. Not use1-az3 (unsupported by CloudFront VPC origins).
+  EcsClusterName:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9_-]{1,255}$'
+    Description: Existing ECS cluster name. The cluster itself is not modified.
+  CloudFrontOriginFacingPrefixListId:
+    Type: String
+    AllowedPattern: '^pl-[0-9a-f]+$'
+    Description: >-
+      ID of the AWS-managed prefix list com.amazonaws.global.cloudfront.origin-facing
+      in this Region (aws ec2 describe-managed-prefix-lists).
+  ImageUri:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[0-9]{12}\.dkr\.ecr\.us-east-1\.amazonaws\.com/streamwatch-next-ui@sha256:[a-f0-9]{64}$'
+    ConstraintDescription: Must be empty (phase 1, no service) or an immutable ECR digest reference (repo@sha256:...).
+    Description: >-
+      Immutable image digest reference. Leave empty for phase 1 (creates the
+      repository and edge/network resources, but no task definition or service).
+  ApiBaseUrl:
+    Type: String
+    AllowedPattern: '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'
+    ConstraintDescription: https origin only, no path and no trailing slash.
+    Description: StreamWatch API origin (STREAMWATCH_API_BASE_URL). Not a secret.
+  DesiredCount:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    MaxValue: 2
+    Description: Running task count (0 = kill switch; Flutter is unaffected).
+  LoginRateLimit:
+    Type: Number
+    Default: 20
+    MinValue: 10
+    Description: Max POST /api/session requests per client IP per 5 minutes before WAF blocks.
+  ManagedRuleGroupMode:
+    Type: String
+    Default: count
+    AllowedValues: [count, block]
+    Description: >-
+      Action for the AWS managed rule groups (Common, KnownBadInputs,
+      IP reputation). Start in count; switch to block after reviewing samples.
+      The login rate rule always blocks.
+
+Conditions:
+  HasImage: !Not [!Equals [!Ref ImageUri, '']]
+  ManagedCount: !Equals [!Ref ManagedRuleGroupMode, count]
+
+Resources:
+  # ---------------------------------------------------------------- ECR
+  Repository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: streamwatch-next-ui
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"Keep the 20 most recent images",
+            "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":20},
+            "action":{"type":"expire"}}]}
+      Tags:
+        - { Key: Application, Value: StreamWatch }
+        - { Key: Component, Value: next-ui }
+
+  # ---------------------------------------------------------------- Logs
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: /ecs/streamwatch-next-ui
+      RetentionInDays: 30
+
+  # ---------------------------------------------------------------- IAM
+  # Execution role only (image pull + log writes), scoped to this repository
+  # and log group. No task role: the app makes no AWS API calls.
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: StreamWatch next-ui ECS task execution (ECR pull, CloudWatch Logs)
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+      ManagedPolicyArns:
+        - !Ref ExecutionPolicy
+
+  ExecutionPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: StreamWatch next-ui execution - pull this repository's images and write this log group
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          # ecr:GetAuthorizationToken does not support resource-level permissions.
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: '*'
+          - Effect: Allow
+            Action: [ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer, ecr:BatchGetImage]
+            Resource: !GetAtt Repository.Arn
+          - Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub '${LogGroup.Arn}'
+
+  # ---------------------------------------------------------------- Security groups
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: next-ui internal ALB - HTTP only from CloudFront origin-facing ranges
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourcePrefixListId: !Ref CloudFrontOriginFacingPrefixListId
+          Description: CloudFront VPC origin (managed prefix list)
+      # Explicit egress replaces the default allow-all rule: port 3000 to the tasks only.
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 3000
+          ToPort: 3000
+          DestinationSecurityGroupId: !Ref TaskSecurityGroup
+          Description: Forward to next-ui tasks
+      Tags:
+        - { Key: Name, Value: streamwatch-next-ui-alb }
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: next-ui tasks - port 3000 only from the next-ui ALB; HTTPS egress only
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: StreamWatch API (API Gateway), ECR and CloudWatch Logs via NAT
+      Tags:
+        - { Key: Name, Value: streamwatch-next-ui-task }
+
+  # A separate ingress resource avoids a circular reference between the two groups.
+  TaskIngressFromAlb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref TaskSecurityGroup
+      IpProtocol: tcp
+      FromPort: 3000
+      ToPort: 3000
+      SourceSecurityGroupId: !Ref AlbSecurityGroup
+      Description: From the next-ui internal ALB only
+
+  # ---------------------------------------------------------------- Internal ALB
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: streamwatch-next-ui-int
+      Type: application
+      Scheme: internal
+      IpAddressType: ipv4
+      Subnets: !Ref PrivateSubnetIds
+      SecurityGroups: [!Ref AlbSecurityGroup]
+      LoadBalancerAttributes:
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true' }
+        - { Key: idle_timeout.timeout_seconds, Value: '60' }
+        - { Key: deletion_protection.enabled, Value: 'false' }
+      Tags:
+        - { Key: Application, Value: StreamWatch }
+        - { Key: Component, Value: next-ui }
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      TargetType: ip
+      Protocol: HTTP
+      Port: 3000
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: { HttpCode: '200' }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: HTTP
+      Port: 80
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  # ---------------------------------------------------------------- ECS (phase 2: only with ImageUri)
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Condition: HasImage
+    Properties:
+      Family: streamwatch-next-ui
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '512'
+      Memory: '1024'
+      RuntimePlatform:
+        OperatingSystemFamily: LINUX
+        CpuArchitecture: X86_64
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: next-ui
+          Image: !Ref ImageUri
+          Essential: true
+          User: node
+          ReadonlyRootFilesystem: false
+          PortMappings:
+            - { ContainerPort: 3000, Protocol: tcp }
+          Environment:
+            - { Name: STREAMWATCH_API_BASE_URL, Value: !Ref ApiBaseUrl }
+            - { Name: STREAMWATCH_AUTH_REQUIRED, Value: 'true' }
+          HealthCheck:
+            Command:
+              - CMD
+              - node
+              - -e
+              - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 20
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: next-ui
+
+  Service:
+    Type: AWS::ECS::Service
+    Condition: HasImage
+    DependsOn: Listener
+    Properties:
+      ServiceName: streamwatch-next-ui
+      Cluster: !Ref EcsClusterName
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      PlatformVersion: LATEST
+      DesiredCount: !Ref DesiredCount
+      HealthCheckGracePeriodSeconds: 30
+      EnableExecuteCommand: false
+      PropagateTags: SERVICE
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Ref PrivateSubnetIds
+          SecurityGroups: [!Ref TaskSecurityGroup]
+      LoadBalancers:
+        - ContainerName: next-ui
+          ContainerPort: 3000
+          TargetGroupArn: !Ref TargetGroup
+      Tags:
+        - { Key: Application, Value: StreamWatch }
+        - { Key: Component, Value: next-ui }
+
+  # ---------------------------------------------------------------- WAF (CloudFront scope)
+  WebAcl:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: streamwatch-next-ui
+      Scope: CLOUDFRONT
+      Description: StreamWatch next-ui - login rate limit and AWS managed protections
+      DefaultAction: { Allow: {} }
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: streamwatch-next-ui
+      Rules:
+        - Name: login-rate-limit
+          Priority: 0
+          Action: { Block: {} }
+          Statement:
+            RateBasedStatement:
+              Limit: !Ref LoginRateLimit
+              EvaluationWindowSec: 300
+              AggregateKeyType: IP
+              ScopeDownStatement:
+                AndStatement:
+                  Statements:
+                    - ByteMatchStatement:
+                        FieldToMatch: { UriPath: {} }
+                        PositionalConstraint: EXACTLY
+                        SearchString: /api/session
+                        TextTransformations:
+                          - { Priority: 0, Type: LOWERCASE }
+                    - ByteMatchStatement:
+                        FieldToMatch: { Method: {} }
+                        PositionalConstraint: EXACTLY
+                        SearchString: POST
+                        TextTransformations:
+                          - { Priority: 0, Type: NONE }
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: next-ui-login-rate-limit
+        - Name: aws-ip-reputation
+          Priority: 1
+          OverrideAction: !If [ManagedCount, { Count: {} }, { None: {} }]
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesAmazonIpReputationList }
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: next-ui-ip-reputation
+        - Name: aws-known-bad-inputs
+          Priority: 2
+          OverrideAction: !If [ManagedCount, { Count: {} }, { None: {} }]
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesKnownBadInputsRuleSet }
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: next-ui-known-bad-inputs
+        - Name: aws-common
+          Priority: 3
+          OverrideAction: !If [ManagedCount, { Count: {} }, { None: {} }]
+          Statement:
+            ManagedRuleGroupStatement: { VendorName: AWS, Name: AWSManagedRulesCommonRuleSet }
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: next-ui-common
+
+  # ---------------------------------------------------------------- CloudFront
+  VpcOrigin:
+    Type: AWS::CloudFront::VpcOrigin
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: streamwatch-next-ui-alb
+        Arn: !Ref LoadBalancer
+        HTTPPort: 80
+        HTTPSPort: 443
+        OriginProtocolPolicy: http-only
+
+  ResponseHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: streamwatch-next-ui-hsts
+        Comment: HSTS for next-ui (the app sets frame, nosniff and referrer headers itself)
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 31536000
+            IncludeSubdomains: false
+            Preload: false
+            Override: true
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: StreamWatch next-ui (GREEN, WO-343)
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        WebACLId: !GetAtt WebAcl.Arn
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: next-ui-alb
+            DomainName: !GetAtt LoadBalancer.DNSName
+            VpcOriginConfig:
+              VpcOriginId: !GetAtt VpcOrigin.Id
+              OriginReadTimeout: 30
+              OriginKeepaliveTimeout: 5
+        DefaultCacheBehavior:
+          TargetOriginId: next-ui-alb
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # Managed-CachingDisabled: nothing dynamic or authenticated is cached.
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          # Managed-AllViewerExceptHostHeader: forwards all cookies (sw_session),
+          # query strings and headers except Host.
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          ResponseHeadersPolicyId: !Ref ResponseHeadersPolicy
+        CacheBehaviors:
+          # Content-hashed build assets: safe to cache; no cookies forwarded.
+          - PathPattern: /_next/static/*
+            TargetOriginId: next-ui-alb
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            # Managed-CachingOptimized
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            ResponseHeadersPolicyId: !Ref ResponseHeadersPolicy
+      Tags:
+        - { Key: Application, Value: StreamWatch }
+        - { Key: Component, Value: next-ui }
+
+Outputs:
+  RepositoryUri:
+    Description: ECR repository for next-ui images (immutable tags)
+    Value: !GetAtt Repository.RepositoryUri
+  DistributionId:
+    Description: CloudFront distribution ID
+    Value: !Ref Distribution
+  ApplicationUrl:
+    Description: HTTPS URL for newsroom staff
+    Value: !Sub 'https://${Distribution.DomainName}'
+  LoadBalancerDnsName:
+    Description: Internal ALB DNS name (not reachable from the internet)
+    Value: !GetAtt LoadBalancer.DNSName
+  TargetGroupArn:
+    Value: !Ref TargetGroup
+  WebAclArn:
+    Value: !GetAtt WebAcl.Arn
+  ServiceName:
+    Condition: HasImage
+    Value: !GetAtt Service.Name
+  TaskDefinitionArn:
+    Condition: HasImage
+    Value: !Ref TaskDefinition

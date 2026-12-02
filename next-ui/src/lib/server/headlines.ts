@@ -57,6 +57,7 @@ export function fromBoard(items: UpstreamBoardCandidate[]): HeadlineItem[] {
         // WO-346: the API sends heat_score null for an unscored row (older APIs sent 0 for
         // every row and are left as "scored" only when a number arrives).
         scored: typeof c.heat_score === "number",
+        heatScore: typeof c.heat_score === "number" && Number.isFinite(c.heat_score) ? c.heat_score : null,
         origin: text(c.origin),
         evidenceStatus: text(c.evidence_status),
       };

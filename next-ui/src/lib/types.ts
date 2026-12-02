@@ -98,6 +98,11 @@ export interface HeadlineItem {
    * "available" | "unavailable" marker of a v2 row.
    */
   scored?: boolean;
+  /**
+   * Stage B. The numeric heat (podcast_fact_scores.heat) when the source carries one;
+   * null when it does not. Displayed beside the band; never shown for an unscored row.
+   */
+  heatScore?: number | null;
   origin?: string | null;
   evidenceStatus?: string | null;
 }

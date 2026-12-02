@@ -15,7 +15,11 @@ export function headlineCopyText(h: HeadlineItem, n: number): string {
 
 export function HeadlineCard({ item, index, onCopy }: { item: HeadlineItem; index: number; onCopy: (text: string, label: string) => void }) {
   const n = item.rank ?? index + 1;
-  const band = item.heatBand?.toLowerCase() ?? "";
+  // An unscored row has no band: the API's default band for a missing heat_band would
+  // otherwise read as "Heat Low", which is a score claim.
+  const band = item.scored === false ? "" : (item.heatBand?.toLowerCase() ?? "");
+  const score = item.scored !== false && typeof item.heatScore === "number" && Number.isFinite(item.heatScore) ? item.heatScore : null;
+  const heatText = score === null ? HEAT_LABEL[band] : `${HEAT_LABEL[band] ?? "Heat"} · ${score.toFixed(3)}`;
   return (
     <article className="sw-hcard" aria-label={`Headline ${n}`}>
       <div className={`sw-hcard-rank sw-band--${HEAT_LABEL[band] ? band : "none"}`}>{n}</div>
@@ -44,7 +48,11 @@ export function HeadlineCard({ item, index, onCopy }: { item: HeadlineItem; inde
           {item.speaker && <span className="sw-dim"> · {item.speaker}</span>}
         </div>
         <div className="sw-pills">
-          {HEAT_LABEL[band] && <span className={`sw-pill sw-pill--band sw-band--${band}`}>{HEAT_LABEL[band]}</span>}
+          {heatText && (
+            <span className={`sw-pill sw-pill--band sw-band--${HEAT_LABEL[band] ? band : "none"}`} data-testid="heat">
+              {heatText}
+            </span>
+          )}
           {item.scored === false && (
             <span className="sw-pill" data-testid="unscored" title="No score exists for this headline yet; pending is not a score of zero">
               Unscored
